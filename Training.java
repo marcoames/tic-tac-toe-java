@@ -1,57 +1,65 @@
+import java.util.Random;
+
 public class Training {
-    private GameLogic game;
+    private final Random random;
 
     public Training() {
-        this.game = new GameLogic();
+        this(new Random());
     }
 
-    public int playGame(double[] chromosome, String gameDifficulty) {
-        // define a rede neural para o jogo atual
-        game.setNeuralNetwork(chromosome);
+    public Training(Random random) {
+        if (random == null) {
+            throw new IllegalArgumentException("O gerador aleatório não pode ser nulo.");
+        }
+        this.random = random;
+    }
 
-        int score = 0;
+    public int playGame(double[] chromosome, Difficulty difficulty) {
+        if (difficulty == null) {
+            throw new IllegalArgumentException("A dificuldade não pode ser nula.");
+        }
+        GameLogic game = new GameLogic(random);
+        game.setNeuralNetwork(chromosome);
+        int symmetry = random.nextInt(8);
+        int neuralPlayer = random.nextBoolean() ? GameLogic.X : GameLogic.O;
+        int opponent = neuralPlayer == GameLogic.X ? GameLogic.O : GameLogic.X;
+
+        if (neuralPlayer == GameLogic.O) {
+            game.computerMove(difficulty, GameLogic.X);
+            GameLogic.Result result = game.checkWinner();
+            if (result != GameLogic.Result.IN_PROGRESS) {
+                return score(result, neuralPlayer);
+            }
+        }
 
         while (true) {
-            // jogada da rede neural
-            int realMove = game.neuralNetworkMove();
-
-            // se a jogada for invalida, perde pontos e o jogo acaba
-            if (realMove == -1) {
-                return - 100;  
+            if (game.neuralNetworkMove(symmetry, neuralPlayer) == -1) {
+                return -150;
+            }
+            GameLogic.Result result = game.checkWinner();
+            if (result != GameLogic.Result.IN_PROGRESS) {
+                return score(result, neuralPlayer);
             }
 
-            // recompensa por uma jogada valida
-            score += 5;
-
-            // verifica se o jogo acabou apos a jogada da rede neural
-            if (isGameOver()) {
-                return getScore("Xganha", score);  // rede neural venceu
-            }
-
-            // jogada do computador
-            game.computerMove(gameDifficulty);
-
-            // verifica se o jogo acabou apos a jogada do computador
-            if (isGameOver()) {
-                return getScore("Oganha", score);  // computador venceu
+            game.computerMove(difficulty, opponent);
+            result = game.checkWinner();
+            if (result != GameLogic.Result.IN_PROGRESS) {
+                return score(result, neuralPlayer);
             }
         }
     }
 
-    private boolean isGameOver() {
-        // verifica o estado do jogo (se ainda esta em andamento)
-        String result = game.checkWinner();
-        return !result.equals("Temjogo");  // jogo acabou
-    }
-
-    private int getScore(String result, int score) {
-        // ajusta a pontuacao com base no resultado do jogo
-        if (result.equals("Xganha")) {
-            return score + 50;  // recompensa por vitoria da rede
-        } else if (result.equals("Oganha")) {
-            return score - 10;  // penalizacao por derrota
-        } else {
-            return score + 25;  // recompensa por empate
+    private int score(GameLogic.Result result, int neuralPlayer) {
+        switch (result) {
+            case X_WINS:
+                return neuralPlayer == GameLogic.X ? 100 : -100;
+            case O_WINS:
+                return neuralPlayer == GameLogic.O ? 100 : -100;
+            case DRAW:
+                return 0;
+            case IN_PROGRESS:
+            default:
+                throw new IllegalArgumentException("Não é possível pontuar uma partida em andamento.");
         }
     }
 }

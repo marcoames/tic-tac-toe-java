@@ -1,89 +1,42 @@
-import java.io.*;
+import java.io.IOException;
+import java.nio.file.Path;
 
 public class PlayerXNeuralNetwork {
-    private GameLogic game;
+    private final GameLogic game;
 
     public PlayerXNeuralNetwork() {
         this.game = new GameLogic();
     }
 
-    public void playGame() {
-        double[] chromosome = loadChromosomeFromCsv("best_chromosome.csv");
-        
-        // define uma rede neural para o jogo com o cromossomo importado
+    public void playGame() throws IOException {
+        double[] chromosome = ChromosomeIO.load(Path.of("best_chromosome.csv"));
         game.setNeuralNetwork(chromosome);
-        
-        NeuralNetwork neuralNetwork = new NeuralNetwork(chromosome);
-        neuralNetwork.printWeights();
-
-        
-        boolean gameOver = false;
-
-        while (!gameOver) {
-
-            // usuario joga
-            System.out.println("Current Board:");
+        while (game.checkWinner() == GameLogic.Result.IN_PROGRESS) {
+            System.out.println("Tabuleiro atual:");
             game.printBoard();
             game.userMove();
-            game.printBoard();
-
-            // verifica se jogo acabou
             if (checkGameOver()) {
-                gameOver = true;
                 break;
             }
- 
-            // rede joga
-            int move = game.neuralNetworkMove();
 
-            if (move == -1) {
-                game.printBoard();
-                return; // movimento invalido
-            }
-
-            // verifica se jogo acabou
+            game.neuralNetworkMove();
             if (checkGameOver()) {
-                gameOver = true;
-                System.out.println("Current Board:");
-                game.printBoard();
                 break;
             }
         }
     }
 
     private boolean checkGameOver() {
-        String realResult = game.checkWinner();
-
-        if (!realResult.equals("Temjogo")) {
+        GameLogic.Result result = game.checkWinner();
+        if (result != GameLogic.Result.IN_PROGRESS) {
             game.printBoard();
-            System.out.println("Game result: " + realResult);
-            return true;  
+            System.out.println("Resultado: " + result);
+            return true;
         }
-        return false; 
+        return false;
     }
 
-    public double[] loadChromosomeFromCsv(String fileName) {
-        StringBuilder sb = new StringBuilder();
-        try (BufferedReader reader = new BufferedReader(new FileReader(fileName))) {
-            String line = reader.readLine();
-            if (line != null) {
-                sb.append(line);
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-            return null;
-        }
-    
-        String[] values = sb.toString().split(",");
-        double[] chromosome = new double[values.length];
-        for (int i = 0; i < values.length; i++) {
-            chromosome[i] = Double.parseDouble(values[i]);
-        }
-        System.out.println(chromosome);
-        return chromosome;
-    }
-
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         PlayerXNeuralNetwork game = new PlayerXNeuralNetwork();
         game.playGame();
     }
