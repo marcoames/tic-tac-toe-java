@@ -1,174 +1,166 @@
-import java.io.*;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
 public class GeneticAlgorithm {
-    private static final Random random = new Random();
+    private static final int GAMES_PER_DIFFICULTY = 5;
+    private static final double MUTATION_STEP = 0.15;
 
-    public static double evaluate(Chromosome chromosome) {
-        String[] difficulties = {"EASY", "MEDIUM", "HARD"};
+    public static double evaluate(Chromosome chromosome, Random random) {
+        if (chromosome == null || random == null) {
+            throw new IllegalArgumentException("Cromossomo e gerador aleatório são obrigatórios.");
+        }
+        Difficulty[] difficulties = Difficulty.values();
         int[] weights = {1, 2, 3};
         double totalScore = 0;
-        int gamesPerDifficulty = 5;
-
         for (int i = 0; i < difficulties.length; i++) {
             double difficultyScore = 0;
-            for (int j = 0; j < gamesPerDifficulty; j++) { // numero de partidas em cada dificuldade
-                Training training = new Training();
-                difficultyScore += training.playGame(chromosome.getGenes(), difficulties[i]) / gamesPerDifficulty ;
+            for (int game = 0; game < GAMES_PER_DIFFICULTY; game++) {
+                difficultyScore += new Training(random).playGame(chromosome.getGenes(), difficulties[i]);
             }
-            totalScore += (weights[i] * difficultyScore);
+            totalScore += weights[i] * difficultyScore / GAMES_PER_DIFFICULTY;
         }
-        return totalScore;
-    }
-    
-    public static Chromosome mutate(Chromosome chromosome, double mutationRate) {
-        if (random.nextDouble() > mutationRate) {
-            return chromosome; // nao muta se o numero aleatorio for maior que a taxa de mutacao
-        }
-        double[] mutatedGenes = chromosome.getGenes();
-        for (int i = 0; i < mutatedGenes.length; i++) {
-            mutatedGenes[i] = (2 * random.nextDouble()) - 1; // random entre -1 e 1
-        }
-
-        return new Chromosome(mutatedGenes, 0.0);  // score 0 inicial para novo cromossomo
+        return totalScore / 6.0;
     }
 
-    // crossover usando media
-    public static Chromosome crossover(Chromosome chromosome1, Chromosome chromosome2) {
-        double[] genes1 = chromosome1.getGenes();
-        double[] genes2 = chromosome2.getGenes();
-        double[] newGenes = new double[genes1.length];
-
-        for (int i = 0; i < genes1.length; i++) {
-            newGenes[i] = (genes1[i] + genes2[i]) / 2.0; // media dos genes correspondentes
+    public static Chromosome mutate(Chromosome chromosome, double mutationRate, Random random) {
+        validateMutationRate(mutationRate);
+        if (chromosome == null || random == null) {
+            throw new IllegalArgumentException("Cromossomo e gerador aleatório são obrigatórios.");
         }
 
-        Chromosome child = new Chromosome(newGenes, 0.0); // score nao avaliado inicial para novo cromossomo
-        return child;
+        double[] genes = chromosome.getGenes();
+        for (int i = 0; i < genes.length; i++) {
+            if (random.nextDouble() < mutationRate) {
+                genes[i] = clamp(genes[i] + random.nextGaussian() * MUTATION_STEP);
+            }
+        }
+        return new Chromosome(genes, 0.0);
     }
 
+    public static Chromosome crossover(Chromosome first, Chromosome second, Random random) {
+        if (first == null || second == null || random == null) {
+            throw new IllegalArgumentException("Dois pais e um gerador aleatório são obrigatórios.");
+        }
+        double[] firstGenes = first.getGenes();
+        double[] secondGenes = second.getGenes();
+        double[] childGenes = new double[firstGenes.length];
+        for (int i = 0; i < childGenes.length; i++) {
+            childGenes[i] = random.nextBoolean() ? firstGenes[i] : secondGenes[i];
+        }
+        return new Chromosome(childGenes, 0.0);
+    }
 
-    public static Chromosome tournamentSelection(List<Chromosome> population, int tournamentSize) {
-        List<Chromosome> tournament = new ArrayList<>();
-        Collections.shuffle(population, random);
-        
+    public static Chromosome tournamentSelection(List<Chromosome> population, int tournamentSize, Random random) {
+        if (population == null || random == null || population.isEmpty()
+                || tournamentSize < 1 || tournamentSize > population.size()) {
+            throw new IllegalArgumentException("População, gerador ou tamanho do torneio inválido.");
+        }
+
+        int[] candidates = new int[population.size()];
+        for (int i = 0; i < candidates.length; i++) {
+            candidates[i] = i;
+        }
+        Chromosome best = null;
         for (int i = 0; i < tournamentSize; i++) {
-            tournament.add(population.get(i));
+            int selected = i + random.nextInt(candidates.length - i);
+            int candidateIndex = candidates[selected];
+            candidates[selected] = candidates[i];
+            candidates[i] = candidateIndex;
+            Chromosome candidate = population.get(candidateIndex);
+            if (best == null || candidate.getScore() > best.getScore()) {
+                best = candidate;
+            }
         }
-
-        Chromosome parent = Collections.max(tournament, Comparator.comparingDouble(Chromosome::getScore));
-        return parent;
+        return best;
     }
 
-    public static void geneticAlgorithm(int populationSize, int generations, double mutationRate, int tournamentSize) throws Exception {
-        List<Chromosome> population = new ArrayList<>();
+    public static void geneticAlgorithm(
+            int populationSize, int generations, double mutationRate, int tournamentSize) throws IOException {
+        geneticAlgorithm(populationSize, generations, mutationRate, tournamentSize, new Random(42));
+    }
 
-        // inicializa a populacao com cromossomos aleatorios (vetor 180 elementos)
+    public static void geneticAlgorithm(
+            int populationSize, int generations, double mutationRate, int tournamentSize, Random random)
+            throws IOException {
+        if (populationSize < 2 || generations < 1 || tournamentSize < 1 || tournamentSize > populationSize) {
+            throw new IllegalArgumentException("Parâmetros da população, gerações ou torneio inválidos.");
+        }
+        validateMutationRate(mutationRate);
+        if (random == null) {
+            throw new IllegalArgumentException("O gerador aleatório não pode ser nulo.");
+        }
+
+        List<Chromosome> population = new ArrayList<>();
         for (int i = 0; i < populationSize; i++) {
-            double[] genes = random.doubles(180, -1, 1).toArray();
-            population.add(new Chromosome(genes, 0.0));
+            population.add(new Chromosome(random.doubles(NeuralNetwork.CHROMOSOME_LENGTH, -1, 1).toArray(), 0.0));
         }
 
         List<Double> bestScores = new ArrayList<>();
-        Chromosome globalBestChromosome = null;
-        double globalBestScore = -Double.MAX_VALUE;
+        Chromosome globalBest = null;
+        double globalBestScore = Double.NEGATIVE_INFINITY;
 
         for (int generation = 1; generation <= generations; generation++) {
-            // System.out.printf("\nGeneration %d/%d%n", generation, generations);
-
-            // funcao de avaliacao de cada cromossomo na populacao
             for (Chromosome chromosome : population) {
-                double score = evaluate(chromosome);
-                chromosome.setScore(score);
+                chromosome.setScore(evaluate(chromosome, random));
             }
-
-            // ordena a populacao de maior score para menor
             population.sort(Comparator.comparingDouble(Chromosome::getScore).reversed());
 
-            // exibir os scores
-            // for (Chromosome cromosome : population) {
-            //     System.out.println(cromosome.getScore());
-            // }
-
-
-
-            Chromosome bestChromosome = population.get(0);
-            double bestScore = bestChromosome.getScore();
-            bestScores.add(bestScore);
-            
-            if (bestScore >= globalBestScore) {
-                globalBestScore = bestScore;
-                globalBestChromosome = bestChromosome;
+            Chromosome best = population.get(0);
+            bestScores.add(best.getScore());
+            if (best.getScore() > globalBestScore) {
+                globalBest = new Chromosome(best.getGenes(), best.getScore());
+                globalBestScore = best.getScore();
             }
-            
-            // System.out.printf("Generation %d/%d\t BestScore: %.2f \tGlobalBestScore: %.2f%n", generation, generations, bestScore, globalBestScore);
 
             double averageScore = population.stream().mapToDouble(Chromosome::getScore).average().orElse(0.0);
-            System.out.printf("Generation %d/%d\t  AvgScore: %.2f\t  BestScore: %.2f\t  GlobalBestScore: %.2f%n", 
-            generation, generations, averageScore, bestScore, globalBestScore);
+            System.out.printf(
+                    "Geração %d/%d | média: %.2f | melhor: %.2f | recorde: %.2f%n",
+                    generation, generations, averageScore, best.getScore(), globalBestScore);
 
-
-            // nova populacao
-            List<Chromosome> newPopulation = new ArrayList<>();
-
-            // elitismo passa melhor chromossom para a nova populacao
-            newPopulation.add(bestChromosome);          
-
-            while (newPopulation.size() < populationSize) {
-                Chromosome parent1 = tournamentSelection(population, tournamentSize);
-                Chromosome parent2 = tournamentSelection(population, tournamentSize);
-                // System.out.println("Parent1: " + parent1.getScore() + " | Parent2: " + parent2.getScore());
-                Chromosome child = crossover(parent1, parent2);
-                child = mutate(child, mutationRate);
-                newPopulation.add(child);
+            List<Chromosome> nextGeneration = new ArrayList<>();
+            nextGeneration.add(new Chromosome(best.getGenes(), best.getScore()));
+            while (nextGeneration.size() < populationSize) {
+                Chromosome parent1 = tournamentSelection(population, tournamentSize, random);
+                Chromosome parent2 = tournamentSelection(population, tournamentSize, random);
+                nextGeneration.add(mutate(crossover(parent1, parent2, random), mutationRate, random));
             }
-
-            // atualiza a populacao
-            population = newPopulation;
+            population = nextGeneration;
         }
 
-        // Salvamento e exibição dos melhores resultados
-        System.out.printf("\nGlobal Best Score: %.2f%n", globalBestScore);
-        saveBestChromosomeToCsv("best_chromosome.csv", globalBestChromosome.getGenes());
-
-        NeuralNetwork nn = new NeuralNetwork(globalBestChromosome.getGenes());
-        nn.printWeights();
-
-        saveScoresToFile((ArrayList<Double>) bestScores, "best_scores.txt");
-
+        ChromosomeIO.save(Path.of("best_chromosome.csv"), globalBest.getGenes());
+        saveScores(bestScores, Path.of("best_scores.txt"));
+        System.out.printf("Melhor pontuação: %.2f. Modelo salvo em best_chromosome.csv.%n", globalBestScore);
     }
 
-    public static void saveBestChromosomeToCsv(String fileName, double[] chromosome) {
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
-            for (double gene : chromosome) {
-                writer.write(Double.toString(gene));
-                writer.write(",");
+    private static void saveScores(List<Double> scores, Path path) throws IOException {
+        try (BufferedWriter writer = Files.newBufferedWriter(path)) {
+            for (double score : scores) {
+                writer.write(Double.toString(score));
+                writer.newLine();
             }
-            writer.newLine();
-            System.out.printf("Best neural network saved to '%s'.%n", fileName);
-        } catch (IOException e) {
-            e.printStackTrace();
         }
     }
 
-
-    public static void saveScoresToFile(ArrayList<Double> bestScores, String filename) {
-        try (FileWriter writer = new FileWriter(filename)) {
-            for (Double score : bestScores) {
-                writer.write(score.toString() + "\n");
-            }
-            System.out.println("Scores saved to " + filename);
-        } catch (IOException e) {
-            System.out.println("An error occurred while saving scores: " + e.getMessage());
+    private static void validateMutationRate(double mutationRate) {
+        if (!Double.isFinite(mutationRate) || mutationRate < 0 || mutationRate > 1) {
+            throw new IllegalArgumentException("A taxa de mutação deve estar entre 0 e 1.");
         }
     }
 
-    public static void main(String[] args) throws Exception {
-        random.setSeed(42);
-        geneticAlgorithm(10, 15000, 0.1, 2);
+    private static double clamp(double value) {
+        return Math.max(-1.0, Math.min(1.0, value));
+    }
+
+    public static void main(String[] args) throws IOException {
+        long seed = args.length > 0 ? Long.parseLong(args[0]) : 42L;
+        int populationSize = args.length > 1 ? Integer.parseInt(args[1]) : 10;
+        int generations = args.length > 2 ? Integer.parseInt(args[2]) : 15000;
+        geneticAlgorithm(populationSize, generations, 0.1, 2, new Random(seed));
     }
 }

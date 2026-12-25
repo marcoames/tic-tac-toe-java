@@ -1,5 +1,5 @@
 public class PlayerXminimax {
-    private GameLogic game;
+    private final GameLogic game;
 
     public PlayerXminimax() {
         this.game = new GameLogic();
@@ -7,44 +7,29 @@ public class PlayerXminimax {
 
     public void playGame() {
         
-        boolean gameOver = false;
-
-        while (!gameOver) {
-
-            // usuario joga
-            System.out.println("Current Board:");
+        while (game.checkWinner() == GameLogic.Result.IN_PROGRESS) {
+            System.out.println("Tabuleiro atual:");
             game.printBoard();
             game.userMovexMinimax();
-            game.printBoard();
-
-            // verifica se jogo acabou
             if (checkGameOver()) {
-                gameOver = true;
                 break;
             }
- 
-            // computador joga com minimax
-            game.computerMove("HARD"); // HARD: 100% minimax
 
-            // verifica se jogo acabou
+            game.computerMove(Difficulty.HARD);
             if (checkGameOver()) {
-                gameOver = true;
-                System.out.println("Current Board:");
-                game.printBoard();
                 break;
             }
         }
     }
 
     private boolean checkGameOver() {
-        String realResult = game.checkWinner();
-
-        if (!realResult.equals("Temjogo")) {
+        GameLogic.Result result = game.checkWinner();
+        if (result != GameLogic.Result.IN_PROGRESS) {
             game.printBoard();
-            System.out.println("Game result: " + realResult);
-            return true;  
+            System.out.println("Resultado: " + result);
+            return true;
         }
-        return false; 
+        return false;
     }
 
     public static void main(String[] args) {

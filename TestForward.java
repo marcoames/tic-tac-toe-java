@@ -1,4 +1,5 @@
 import java.util.Arrays;
+import java.util.Random;
 
 public class TestForward {
     public static void main(String[] args) {
@@ -25,7 +26,7 @@ public class TestForward {
         System.out.println(Arrays.toString(boardState));
 
         // cria rede com cromossomo vazio (pesos aleatorios)
-        NeuralNetwork neuralNetwork = new NeuralNetwork(null);
+        NeuralNetwork neuralNetwork = new NeuralNetwork(null, new Random(42));
 
         // neuralNetwork.printWeights();
 
